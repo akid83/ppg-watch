@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PPG 手錶讀取工具</title>
+<style>
+:root{--bg:#f6f7f5;--card:#fff;--ink:#1d2421;--mute:#5d6964;--line:#d9dfdb;--acc:#0b7a5b;--warn:#a34410}
+@media(prefers-color-scheme:dark){:root{--bg:#121614;--card:#1b211e;--ink:#e8eeea;--mute:#9daaa4;--line:#303935;--acc:#3ecf9f;--warn:#f0a070}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+main{max-width:760px;margin:auto;padding:24px 16px 48px}h1{font-size:22px;margin:0 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+label{font-size:14px;color:var(--mute)}input[type=text]{display:block;font:inherit;width:130px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{font:inherit;padding:9px 16px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600}button:disabled{opacity:.45;cursor:default}
+#st{margin:0 0 14px;min-height:1.6em}#st.e{color:var(--warn)}
+canvas{width:100%;height:180px;background:var(--card);border:1px solid var(--line);border-radius:10px;display:block}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
+.g div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.g span{display:block;font-size:13px;color:var(--mute)}.g b{font-size:25px;font-variant-numeric:tabular-nums}
+.seg{display:flex;margin-bottom:14px}.seg button{flex:1;border-radius:0;min-height:46px}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;border-left:0}.seg [aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+button{min-height:44px}#big{display:none;text-align:center;margin:4px 0 12px}#big b{font-size:112px;line-height:1;font-variant-numeric:tabular-nums}#big.low b{opacity:.4}#big p{margin:4px 0 0;color:var(--mute)}
+.work #big{display:block}.work .rest,body:not(.work) .wk{display:none}
+p.n{font-size:14px;color:var(--mute)}pre{white-space:pre-wrap;word-break:break-all;font-size:12px;max-height:220px;overflow:auto}
+</style></head><body><main>
+<h1>PPG 手錶讀取工具</h1>
+<div class="seg" role="group" aria-label="模式"><button id="mR" aria-pressed="true">靜坐 HRV</button><button id="mW" aria-pressed="false">運動心率</button></div>
+<div class="row"><label>手錶貼紙編號<input type="text" id="id" value="C3F7" autocapitalize="characters"></label>
+<button class="p" id="go">連接並開始</button><button id="any">列出全部裝置</button><button id="stop" disabled>停止</button><button id="save" disabled>匯出資料</button></div>
+<p id="st" role="status">戴好手錶，按「連接並開始」。</p>
+<div id="big"><b id="bh">–</b><p id="bq">心率 bpm</p></div>
+<canvas id="cv" aria-label="即時脈波"></canvas>
+<div class="g"><div class="rest"><span>心率 bpm</span><b id="hr">–</b></div><div class="rest"><span>RMSSD ms</span><b id="rm">–</b></div><div class="rest"><span>SDNN ms</span><b id="sd">–</b></div>
+<div class="rest"><span>可用訊號</span><b id="bt">–</b></div><div class="wk"><span>平均心率</span><b id="wa">–</b></div><div class="wk"><span>最高心率</span><b id="wx">–</b></div><div><span>時間</span><b id="tm">0:00</b></div><div><span>實測取樣 Hz</span><b id="fs">–</b></div></div>
+<p class="n wk">錶戴緊，離手腕骨約一指寬。螢幕要保持亮著、停在這個頁面，鎖定或切到別的 App 會斷線。數字變淡代表訊號不穩。手腕晃動時心率可能差很多，不要拿來判斷運動安全；不舒服就停下來。</p>
+<p class="n rest">坐著不動量滿 5 分鐘再看數字。可用訊號低於 80% 時，HRV 先不要採信。手動的時段會自動剔除。僅供自我觀察，不是醫療診斷。資料只留在這個頁面，關掉前請先匯出。</p>
+<details><summary>連線紀錄（有問題時複製給 Claude）</summary><button id="cp">複製紀錄</button><pre id="lg"></pre></details>
+</main><script>
+"use strict";
+const $=i=>document.getElementById(i),FS=250,u=x=>`0000${x}-0000-1000-8000-00805f9b34fb`;
+const ON=[0x4B,0x59,0x58,0x42,0x10,0x80,0x00],OFF=[0x4B,0x59,0x58,0x42,0x10,0x00,0x80];
+const hex=a=>[...a].map(b=>b.toString(16).padStart(2,"0")).join(" ");
+function log(s){$("lg").textContent+=new Date().toLocaleTimeString()+" "+s+"\n"}
+function say(s,e){$("st").textContent=s;$("st").className=e?"e":"";log(s)}
+
+/* 外層封包：id(2) 序號(1) 長度(1) did(n) 內容 */
+class Frames{constructor(){this.last=null}
+ decode(d){if(d.length<5)return null;const n=d[3]>>5,l=d[3]&31;if(n>3||!l||d.length<4+n+l)return null;
+  let did=0;for(let i=0;i<n;i++)did+=d[4+i]<<(8*i);
+  let lost=false;if(this.last!==null){const f=(d[2]-this.last)&255;if(f!==1){if(((this.last-d[2])&255)<12)return null;lost=true}}
+  this.last=d[2];return{did,pid:d[0]|d[1]<<8,lost,payload:d.subarray(4+n,4+n+l)}}}
+
+/* 內層資料流：文字標籤 w / x=，接著標頭與 16-bit 多聲道資料 */
+class Stream{constructor(cb,tag){this.cb=cb;this.tag=tag||(()=>{});this.reset()}
+ reset(){Object.assign(this,{hn:0,hi:0,n:0,n0:0,len:0,ch:1,div:Array(32).fill(1),ci:0,c:0,pi:0,odd:false,t:0,bits:12,s:"",cs:0,b:[]})}
+ /* 漏封包後，用上一個標頭的樣式重新找到區塊開頭 */
+ resync(){if(!this.pat||this.bits!==12)return;this.sync=true;this.q=[]}
+ feed(c){if(this.sync){const q=this.q,P=this.pat;q.push(c);if(q.length>P.length)q.shift();
+   if(q.length===P.length&&P.every((v,i)=>v===q[i])){this.sync=false;Object.assign(this,{hn:0,hi:0,n:0,n0:this.pn,cs:this.pc,odd:false,c:0,pi:0,s:"",b:[]})}return}
+  const b=this.b;b.push(c);if(b.length>5)b.shift();
+  if(b.length===5&&b[0]===0x53&&b[1]===0x54&&b[2]===0x3D&&MAGIC(b)){this.hn=0;this.n0=0;this.cs=0;this.s=String.fromCharCode(...b.slice(0,4))}
+  if(this.hi<this.hn)return this.head(c);
+  if(this.n<this.n0)return this.samp(c);
+  if(this.cs){this.cs--;return}
+  if(c===13){this.line();return}
+  this.s+=String.fromCharCode(c);if(this.s.length>256)this.s=this.s.slice(-64)}
+ head(c){if(this.hi===0){this.len=(c+1)&255;this.hd=[13]}
+  this.hd.push(c);if(this.hi===0);
+  else if(this.hi===1){this.ch=(c+1)&255;this.ci=0;this.hn=((this.ch+1)>>1)+2;if(this.ch>32){this.ch=1;this.hn=0}}
+  else{let i=c;for(let k=0;k<2&&this.ci<this.ch;k++){this.div[this.ci]=(i>>4)+1;this.n0+=Math.floor(this.len/this.div[this.ci]);i=(i<<4)&255;this.ci++}
+   if(this.ci===this.ch){this.odd=false;this.c=0;this.pi=0;this.pat=this.hd;this.pn=this.n0;this.pc=this.cs}}
+  this.hi++}
+ next(){do{if(++this.c>=this.ch){this.c=0;if(++this.pi>=this.len)this.pi=0}}while(this.pi%this.div[this.c]!==0)}
+ samp(c){if(this.bits===8){this.cb(0,c);this.next();this.n++}
+  else if(this.odd){this.odd=false;this.cb(this.c,(this.t+c)&65535);this.next();this.n++}
+  else{this.t=c<<8;this.odd=true}
+  if(this.n===this.n0&&this.n0){this.n=0;this.n0=0}}
+ line(){const s=this.s;this.s="";const e=s.indexOf("="),t=e>0?s.slice(0,e):s,v=e>0?s.slice(e+1):"";this.tag(s);
+  if(t==="w"||t==="x"){this.cs=0;
+   if(t==="x"&&v.length===6){const j=parseInt(v.slice(0,4),16),k=parseInt(v.slice(4),16);if((((j>>8)+(j&255))&255)!==k)return;this.cs=2}
+   this.bits=12;this.hn=2;this.hi=0;this.n=0;this.n0=0}
+  else if(t==="X"){this.ch=3;this.n=0;this.n0=24;this.bits=12}
+  else if(t==="8"||t==="W"){this.bits=t==="W"?12:8;this.ch=1;this.n=0;this.n0=32;this.pi=0;this.len=32}}}
+const MAGIC=b=>b[4]===0x0D||b[4]===0x20||b[4]===0x2C;
+
+/* 找心拍：訊號反相後 0.5–8 Hz 帶通，抓每拍上升最陡的一點；手動的時段標記為不採用 */
+class Beats{constructor(){const q=(f,hp)=>{const w=2*Math.PI*f/FS,c=Math.cos(w),a=Math.sin(w)/(2*Math.SQRT2),z=1+a;
+   return hp?[(1+c)/2/z,-(1+c)/z,(1+c)/2/z,-2*c/z,(1-a)/z]:[(1-c)/2/z,(1-c)/z,(1-c)/2/z,-2*c/z,(1-a)/z]};
+  this.h=q(.5,true);this.l=q(8,false);this.hs=[0,0,0,0];this.ls=[0,0,0,0];this.N=0;this.y1=0;this.g1=0;this.g2=0;this.win=[];this.wm=0;
+  this.cand=null;this.last=-1;this.brk=true;this.rr=[];this.grav=null;this.mv=[]}
+ bq(x,c,s){const y=c[0]*x+c[1]*s[0]+c[2]*s[1]-c[3]*s[2]-c[4]*s[3];s[1]=s[0];s[0]=x;s[3]=s[2];s[2]=y;return y}
+ gap(){this.last=-1;this.brk=true;this.cand=null}
+ motion(a){const g=a.map(v=>(v-32768)/8192);if(!this.grav){this.grav=g;return}let m=0;for(let k=0;k<3;k++){this.grav[k]+=.05*(g[k]-this.grav[k]);m+=(g[k]-this.grav[k])**2}
+  if(Math.sqrt(m)>.12)this.mv.push(this.N);if(this.mv.length>500)this.mv.shift()}
+ add(v){if(!this.N)this.v0=v;this.N++;const y=this.bq(this.bq(this.v0-v,this.h,this.hs),this.l,this.ls),g=y-this.y1;this.y1=y;
+  if(this.N>250)this.wm=Math.max(this.wm,g);
+  if(this.N%375===0){this.win.push(this.wm);if(this.win.length>6)this.win.shift();this.wm=0}
+  if(this.win.length>1){const w=this.win.slice().sort((a,b)=>a-b),th=.45*w[(w.length-1)>>1];
+   if(this.g1>th&&this.g1>=this.g2&&this.g1>g){const d=this.g2-2*this.g1+g,at=this.N-1+(d?.5*(this.g2-g)/d:0);
+    if(!this.cand||this.g1>this.cand.v)this.cand={at,v:this.g1}}
+   if(this.cand&&this.N-this.cand.at>75){const c=this.cand;this.cand=null;this.peak(c.at)}}
+  this.g2=this.g1;this.g1=g;return y}
+ peak(i){if(this.last<0){this.last=i;return}const p=this.last,d=i-p;if(d<100)return;this.last=i;
+  this.rr.push({ms:d*1000/FS,at:i/FS,brk:this.brk,mov:this.mv.some(n=>n>=p-25&&n<=i+25)});this.brk=false}}
+
+/* HRV：只比較真正相鄰、而且都有效的心拍 */
+function hrv(rr){const ok=rr.map((x,i)=>{const w=rr.slice(Math.max(0,i-5),i+6).map(y=>y.ms).sort((a,b)=>a-b),m=w[w.length>>1];return !x.mov&&x.ms>=300&&x.ms<=2000&&Math.abs(x.ms-m)<=.2*m});
+ const v=rr.filter((_,i)=>ok[i]).map(x=>x.ms);if(!v.length)return{n:0,ok};const mean=v.reduce((a,b)=>a+b,0)/v.length;
+ let s=0,k=0;for(let i=1;i<rr.length;i++)if(ok[i]&&ok[i-1]&&!rr[i].brk){s+=(rr[i].ms-rr[i-1].ms)**2;k++}
+ return{n:v.length,ok,use:v.reduce((a,b)=>a+b,0)/1000,hr:60000/mean,sdnn:Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/v.length),rmssd:k?Math.sqrt(s/k):NaN}}
+
+/* 運動心率：最近 10 秒的主要頻率，扣掉手臂擺動的頻率，並參考前一個心率 */
+const DS=25,BP=Array.from({length:156},(_,i)=>45+i);
+function spec(a){const n=a.length,m=a.reduce((x,y)=>x+y,0)/n,w=a.map((v,i)=>(v-m)*(.5-.5*Math.cos(2*Math.PI*i/(n-1))));
+ const P=f=>{const k=2*Math.cos(2*Math.PI*f/DS);let p=0,q=0;for(const v of w){const t=v+k*p-q;q=p;p=t}return p*p+q*q-k*p*q};
+ const o=BP.map(b=>P(b/60)),M=Math.max(...o)||1;return o.map(v=>v/M)}
+class Work{constructor(){this.p=[];this.a=[];this.i=0;this.s=0;this.hr=0;this.miss=0;this.log=[]}
+ ppg(y,t){this.s+=y;if(++this.i%10===0){this.p.push(this.s/10);this.s=0;if(this.p.length>250)this.p.shift();if(this.i%250===0&&this.p.length===250)this.step(t)}}
+ acc(g){this.k=(this.k||0)+1;this.t=(this.t||0)+Math.hypot(...g);if(this.k===2){this.a.push(this.t/2);this.k=this.t=0;if(this.a.length>250)this.a.shift()}}
+ step(t){/* 先壓平突波，避免一次甩手蓋過整段 */const md=this.p.map(Math.abs).sort((x,y)=>x-y)[125]*3||1,S=spec(this.p.map(v=>Math.max(-md,Math.min(md,v))));
+  let A=null;if(this.a.length===250){const m=this.a.reduce((x,y)=>x+y,0)/250;if(Math.sqrt(this.a.reduce((x,y)=>x+(y-m)**2,0)/250)>.05)A=spec(this.a)}
+  const sc=S.map((v,i)=>{let x=v;if(A)x-=.7*A[i];if(this.hr)x*=.25+.75*Math.exp(-(((BP[i]-this.hr)/18)**2));return x});
+  let b=0;sc.forEach((v,i)=>{if(v>sc[b])b=i});const near=S.filter((_,i)=>Math.abs(BP[i]-BP[b])<=8).reduce((x,y)=>x+y,0),q=near/S.reduce((x,y)=>x+y,0),clear=q>.3&&b>2&&!(A&&A[b]>.5)&&!(this.hr&&Math.abs(BP[b]-this.hr)>12);
+  /* 還沒鎖定時，要連續 3 秒都算出相近的數字才採用 */
+  if(!this.hr)this.c=clear?(this.c&&Math.abs(this.c.v-BP[b])<=8?{v:BP[b],n:this.c.n+1}:{v:BP[b],n:1}):null;
+  const good=clear&&(this.hr>0||this.c.n>=3);
+  if(good){this.hr=this.hr?this.hr+.6*(BP[b]-this.hr):BP[b];this.miss=0}else if(++this.miss>20)this.hr=0;
+  this.good=good;this.log.push([t,good?Math.round(this.hr):null])}}
+let mode="rest",wk;
+function setMode(m){if(run)return;mode=m;document.body.classList.toggle("work",m==="work");$("mR").setAttribute("aria-pressed",m==="rest");$("mW").setAttribute("aria-pressed",m==="work")}
+let dev,cmd,run=false,fr,st,bt,ppg,acc,ax,wave,t0,tEnd,cnt,want,lost,lock;
+function fresh(){ppg=[];acc=[];ax=[0,0,0];wave=[];bt=new Beats();wk=new Work();t0=0;tEnd=0;cnt=0;lost=0}
+function link(){fr=new Frames();let tags=0;st=new Stream((c,v)=>{if(c<3){ax[c]=v;if(c===2){acc.push(ax.slice());bt.motion(ax);wk.acc(ax.map(v=>(v-32768)/8192))}}
+  else if(c===3){if(!t0)t0=Date.now();tEnd=Date.now();ppg.push(v);const y=bt.add(v);wk.ppg(y,ppg.length/FS);wave.push(y);if(wave.length>1250)wave.shift()}},
+  s=>{if(tags++<6)log("標籤 "+JSON.stringify(s))})}
+function onData(e){const w=e.target.value,d=new Uint8Array(w.buffer,w.byteOffset,w.byteLength);if(cnt++<5)log("封包 "+hex(d));
+ const f=fr.decode(d);if(!f)return;if(f.lost){lost++;bt.gap();st.resync()}for(const b of f.payload)st.feed(b)}
+const send=b=>{const a=new Uint8Array(b);return cmd.writeValueWithResponse?cmd.writeValueWithResponse(a):cmd.writeValue(a)};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function open(){const g=await dev.gatt.connect(),s=await g.getPrimaryService(u("fff0")),n=await s.getCharacteristic(u("fff5"));cmd=await s.getCharacteristic(u("fff6"));
+ link();n.addEventListener("characteristicvaluechanged",onData);await n.startNotifications();await wait(500);await send(ON)}
+async function start(all){if(!navigator.bluetooth){say("這個瀏覽器不支援網頁藍牙。電腦請用 Chrome；iPhone 請用 Bluefy。",true);return}
+ const id=$("id").value.replace(/[^0-9a-f]/gi,"");want=parseInt(id.length>=8?id.slice(1,4):id.slice(-3),16);
+ if(id.length<3||isNaN(want)){say("編號格式不對，例如 C3F7。",true);return}
+ const o={optionalServices:[u("fff0")]};
+ if(all)o.acceptAllDevices=true;else if(/iPhone|iPad/.test(navigator.userAgent))o.filters=[{namePrefix:"X"}];else o.filters=[{manufacturerData:[{companyIdentifier:0x9D78,dataPrefix:new Uint8Array([0x62,0,0,0,want&255,want>>8]),mask:new Uint8Array([255,255,0,0,255,255])}]}];
+ try{say("正在尋找手錶…");dev=await navigator.bluetooth.requestDevice(o);log("裝置 "+(dev.name||"無名稱"));
+  fresh();["bh","wa","wx","hr","rm","sd","bt","fs"].forEach(i=>$(i).textContent="–");dev.addEventListener("gattserverdisconnected",drop);say("正在連線…");await open();run=true;$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=true;$("stop").disabled=false;$("save").disabled=true;
+  say("已連線，等待資料…");try{lock=await navigator.wakeLock.request("screen")}catch(_){}
+  setTimeout(()=>{if(run&&!ppg.length)say(cnt?"有收到封包但解不出脈波，請複製下方紀錄給 Claude。":"連上了但沒收到資料。把手錶戴緊，再試一次。",true)},8000)}
+ catch(e){run=false;try{dev&&dev.gatt.disconnect()}catch(_){}
+  say(e.name==="NotFoundError"?"沒有選到手錶。清單是空的話，先關掉其他正在連這支錶的 App，或改按「列出全部裝置」。":"連線失敗："+e.message,true)}}
+async function drop(){if(!run)return;bt.gap();for(let i=1;i<=10&&run;i++){say(`斷線，重新連接中（第 ${i} 次）…`,true);await wait(2000);try{await open();if(!run)return stop();say("已重新連線。");return}catch(e){log(e.message)}}if(run)stop()}
+async function stop(){run=false;try{await send(OFF);await wait(200)}catch(e){log("停止指令沒送到："+e.message)}try{dev.gatt.disconnect()}catch(_){}
+ try{lock&&lock.release()}catch(_){}$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=false;$("stop").disabled=true;$("save").disabled=!ppg.length;say(ppg.length?"已停止，可以匯出資料。":"已停止。")}
+async function save(){const h=hrv(bt.rr),day=new Date(t0),p=x=>String(x).padStart(2,"0"),n=`${day.getFullYear()}${p(day.getMonth()+1)}${p(day.getDate())}_${p(day.getHours())}${p(day.getMinutes())}`;
+ const meta={start:day.toISOString(),device:$("id").value,sample_rate:FS,ppg_samples:ppg.length,lost_events:lost,beats:bt.rr.length,valid:h.n,usable_sec:h.use,hr:h.hr,rmssd:h.rmssd,sdnn:h.sdnn};
+ if(mode==="work"){delete meta.rmssd;delete meta.sdnn;delete meta.hr;delete meta.valid;delete meta.usable_sec}meta.mode=mode;
+ const F=[["hr_"+n+".csv","sec,bpm\n"+wk.log.map(x=>x[0].toFixed(0)+","+(x[1]??"")).join("\n")],["meta_"+n+".json",JSON.stringify(meta,null,2)],["rr_"+n+".csv","sec,rr_ms,valid,after_gap,motion\n"+bt.rr.map((r,i)=>`${r.at.toFixed(3)},${r.ms.toFixed(1)},${+h.ok[i]},${+r.brk},${+r.mov}`).join("\n")],
+ ["ppg_"+n+".csv","index,value\n"+ppg.map((v,i)=>i+","+v).join("\n")],["acc_"+n+".csv","index,x_g,y_g,z_g\n"+acc.map((a,i)=>i+","+a.map(v=>((v-32768)/8192).toFixed(4)).join()).join("\n")]].map(([a,b])=>new File([b],a,{type:a.endsWith("json")?"application/json":"text/csv"}));
+ const Z=await zip(F,"ppgwatch_"+n+".zip");
+ if(/iPhone|iPad/.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[Z]})){try{await navigator.share({files:[Z]});return}catch(e){if(e.name==="AbortError")return;log("分享失敗："+e.message)}}
+ const a=document.createElement("a");a.href=URL.createObjectURL(Z);a.download=Z.name;a.click()}
+/* 不壓縮的 zip，一次只下載一個檔案 */
+async function zip(F,name){const T=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^n>>>1:n>>>1;return n>>>0}),L=[],C=[];let o=0,cs=0;
+ for(const f of F){const d=new Uint8Array(await f.arrayBuffer()),nm=new TextEncoder().encode(f.name);let c=~0;for(const b of d)c=T[(c^b)&255]^c>>>8;c=~c>>>0;
+  const H=(sig,cen)=>{const v=new DataView(new ArrayBuffer(cen?46:30));let p=0;const w=(x,n)=>{n===4?v.setUint32(p,x,true):v.setUint16(p,x,true);p+=n};
+   w(sig,4);if(cen)w(20,2);w(20,2);w(0,2);w(0,2);w(0,2);w(0x21,2);w(c,4);w(d.length,4);w(d.length,4);w(nm.length,2);w(0,2);if(cen){w(0,2);w(0,2);w(0,2);w(0,4);w(o,4)}return v};
+  L.push(H(0x04034b50),nm,d);C.push(H(0x02014b50,true),nm);cs+=46+nm.length;o+=30+nm.length+d.length}
+ const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,F.length,true);e.setUint16(10,F.length,true);e.setUint32(12,cs,true);e.setUint32(16,o,true);
+ return new File([...L,...C,e],name,{type:"application/zip"})}
+function draw(){const c=$("cv"),r=devicePixelRatio||1,W=c.clientWidth*r,H=c.clientHeight*r;if(c.width!==W|0||c.height!==H|0){c.width=W;c.height=H}const x=c.getContext("2d");x.clearRect(0,0,W,H);
+ if(wave&&wave.length>50){const a=wave.slice().sort((p,q)=>p-q),lo=a[a.length*.01|0],hi=a[a.length*.99|0],k=(hi-lo)||1;x.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue("--acc");x.lineWidth=2*r;x.beginPath();
+  wave.forEach((v,i)=>x.lineTo(i/1250*W,H*(.9-.8*Math.min(1.1,Math.max(-.1,(v-lo)/k)))));x.stroke()}}
+function show(){draw();if(!bt||!t0)return;const s=(tEnd-t0)/1000|0;$("tm").textContent=`${s/60|0}:${String(s%60).padStart(2,"0")}`;if(s>2)$("fs").textContent=(ppg.length/((tEnd-t0)/1000)).toFixed(0);
+ if(mode==="work"){const g=wk.log.filter(x=>x[1]).map(x=>x[1]);$("bh").textContent=wk.hr?Math.round(wk.hr):"–";$("big").className=wk.good?"":"low";$("bq").textContent=!wk.log.length?"心率 bpm，約 10 秒後出現":wk.good?"心率 bpm":"心率 bpm，訊號不穩";
+  if(g.length){$("wa").textContent=Math.round(g.reduce((a,b)=>a+b,0)/g.length);$("wx").textContent=Math.max(...g)}
+  if(run&&$("st").textContent.startsWith("已連線"))say("錄製中，運動愉快。");return}
+ const h=hrv(bt.rr);if(s>12)$("bt").textContent=Math.min(100,Math.round(100*(h.use||0)/(ppg.length/FS-6)))+"%";if(h.n>=5)$("hr").textContent=h.hr.toFixed(0);if(h.n>=20){$("rm").textContent=h.rmssd.toFixed(0);$("sd").textContent=h.sdnn.toFixed(0)}
+ if(run&&ppg.length>250&&$("st").textContent.startsWith("已連線"))say("錄製中，坐著不要動。")}
+$("mR").onclick=()=>setMode("rest");$("mW").onclick=()=>setMode("work");$("go").onclick=()=>start(false);$("any").onclick=()=>start(true);$("stop").onclick=stop;$("save").onclick=save;$("cp").onclick=()=>navigator.clipboard.writeText($("lg").textContent);
+setInterval(show,250);
+</script></body></html>
