@@ -110,7 +110,7 @@ function hrv(rr){const ok=rr.map((x,i)=>{const w=rr.slice(Math.max(0,i-5),i+6).m
 const DS=25,BP=Array.from({length:156},(_,i)=>45+i);
 function spec(a){const n=a.length,m=a.reduce((x,y)=>x+y,0)/n,w=a.map((v,i)=>(v-m)*(.5-.5*Math.cos(2*Math.PI*i/(n-1))));
  const P=f=>{const k=2*Math.cos(2*Math.PI*f/DS);let p=0,q=0;for(const v of w){const t=v+k*p-q;q=p;p=t}return p*p+q*q-k*p*q};
- const o=BP.map(b=>P(b/60)),M=Math.max(...o)||1;return o.map(v=>v/M)}
+ /* 壓低慢速晃動，免得誤認成 50–60 的心率 */const o=BP.map(b=>P(b/60)*(b/100)**2),M=Math.max(...o)||1;return o.map(v=>v/M)}
 class Work{constructor(){this.p=[];this.a=[];this.i=0;this.s=0;this.hr=0;this.miss=0;this.log=[]}
  ppg(y,t){this.s+=y;if(++this.i%10===0){this.p.push(this.s/10);this.s=0;if(this.p.length>250)this.p.shift();if(this.i%250===0&&this.p.length===250)this.step(t)}}
  acc(g){this.k=(this.k||0)+1;this.t=(this.t||0)+Math.hypot(...g);if(this.k===2){this.a.push(this.t/2);this.k=this.t=0;if(this.a.length>250)this.a.shift()}}
