@@ -32,7 +32,7 @@ p.n{font-size:14px;color:var(--mute)}pre{white-space:pre-wrap;word-break:break-a
 <div id="pace" class="br"><div id="ring"><i id="ball"></i><b id="pt">–</b></div><p id="ps" class="n">先自然呼吸 1 分鐘，再跟著圓圈吸 5 秒、吐 5 秒，共 3 分鐘。頭暈就停下來，正常呼吸。</p></div>
 <canvas id="cv" aria-label="即時脈波"></canvas>
 <div class="g"><div class="rest"><span>心率 bpm</span><b id="hr">–</b></div><div class="ro"><span>RMSSD ms</span><b id="rm">–</b></div><div class="ro"><span>SDNN ms</span><b id="sd">–</b></div>
-<div class="ro"><span>SD1／SD2</span><b id="s12">–</b></div><div class="rest"><span>可用訊號</span><b id="bt">–</b></div><div class="br"><span>自然呼吸起伏 bpm</span><b id="b1">–</b></div><div class="br"><span>跟著呼吸起伏 bpm</span><b id="b2">–</b></div><div class="wk"><span>平均心率</span><b id="wa">–</b></div><div class="wk"><span>最高心率</span><b id="wx">–</b></div><div class="wk"><span>活動量 mg</span><b id="ac">–</b></div><div><span>時間</span><b id="tm">0:00</b></div><div><span>實測取樣 Hz</span><b id="fs">–</b></div></div>
+<div class="ro"><span>SD1／SD2</span><b id="s12">–</b></div><div class="rest"><span>可用訊號</span><b id="bt">–</b></div><div class="br"><span>自然呼吸起伏 bpm</span><b id="b1">–</b></div><div class="br"><span>跟著呼吸起伏 bpm</span><b id="b2">–</b></div><div class="wk"><span>平均心率</span><b id="wa">–</b></div><div class="wk"><span>最高心率</span><b id="wx">–</b></div><div class="wk"><span>活動量 mg</span><b id="ac">–</b></div><div id="bx" hidden><span>手錶電量</span><b id="bl">–</b></div><div><span>時間</span><b id="tm">0:00</b></div><div><span>實測取樣 Hz</span><b id="fs">–</b></div></div>
 <div class="rest"><h2>每一下的心率</h2><canvas id="tc" class="sm" aria-label="最近 90 秒每一下的心率"></canvas><p class="n br">淺色底是吸氣。線跟著一起一伏，就是呼吸帶動的心跳變化。</p></div>
 <div class="wk"><h2>整場心率</h2><canvas id="tr" class="sm" aria-label="整場心率變化"></canvas></div>
 <div class="ro"><h2>龐加萊圖</h2><canvas id="po" aria-label="龐加萊圖：這一下的間隔對下一下的間隔"></canvas><p class="n">橫軸是這一下的間隔，直軸是下一下（毫秒）。寬度 SD1 是每下之間的快速變化，長度 SD2 是整體起伏。</p>
@@ -137,22 +137,28 @@ let mode="rest",recm="rest",wk;
 function setMode(m){if(run)return;mode=m;document.body.classList.toggle("work",m==="work");document.body.classList.toggle("breath",m==="breath");for(const [i,v] of[["mR","rest"],["mB","breath"],["mW","work"]])$(i).setAttribute("aria-pressed",m===v);extra()}
 let dev,cmd,run=false,fr,st,bt,ppg,acc,ax,wave,t0,tEnd,cnt,want,lost,lock;
 function fresh(){ppg=[];acc=[];ax=[0,0,0];wave=[];bt=new Beats();wk=new Work();t0=0;tEnd=0;cnt=0;lost=0}
-function link(){fr=new Frames();let tags=0;st=new Stream((c,v)=>{if(c<3){ax[c]=v;if(c===2){acc.push(ax.slice());bt.motion(ax);wk.acc(ax.map(v=>(v-32768)/8192))}}
+function link(){fr=new Frames();st=new Stream((c,v)=>{if(c<3){ax[c]=v;if(c===2){acc.push(ax.slice());bt.motion(ax);wk.acc(ax.map(v=>(v-32768)/8192))}}
   else if(c===3){if(!t0)t0=Date.now();tEnd=Date.now();ppg.push(v);const y=bt.add(v);wk.ppg(y,ppg.length/FS);wave.push(y);if(wave.length>1250)wave.shift()}},
-  s=>{if(tags++<6)log("標籤 "+JSON.stringify(s))})}
+  s=>{if(!/^[\x20-\x7e]{1,40}$/.test(s))return;const k=s.split("=")[0];if(!seen[k]&&Object.keys(seen).length<40)log("標籤 "+s);if(seen[k]||Object.keys(seen).length<40)seen[k]={last:s,count:(seen[k]?.count||0)+1}})}
 function onData(e){const w=e.target.value,d=new Uint8Array(w.buffer,w.byteOffset,w.byteLength);if(cnt++<5)log("封包 "+hex(d));
  const f=fr.decode(d);if(!f)return;if(f.lost){lost++;bt.gap();st.resync()}for(const b of f.payload)st.feed(b)}
 const send=b=>{const a=new Uint8Array(b);return cmd.writeValueWithResponse?cmd.writeValueWithResponse(a):cmd.writeValue(a)};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+/* 標準藍牙電量與裝置資訊：讀得到才顯示，不送任何未知指令 */
+let seen={},info={};
+const limit=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error("逾時")),ms))]);
+async function probe(g){const rd=async(sv,ch)=>{const S=await limit(g.getPrimaryService(u(sv)),4000),C=await limit(S.getCharacteristic(u(ch)),4000);return limit(C.readValue(),4000)};
+ try{const v=(await rd("180f","2a19")).getUint8(0);info.battery=v;$("bl").textContent=v+"%";$("bx").hidden=false;log("電量 "+v+"%")}catch(e){log("沒有標準電量："+e.message)}
+ for(const [k,c] of[["廠商","2a29"],["型號","2a24"],["韌體","2a26"]])try{const t=new TextDecoder().decode(await rd("180a",c)).replace(/\0/g,"");info[k]=t;log(k+" "+t)}catch(e){log("沒有"+k+"資訊");if(/service/i.test(e.message))break}}
 async function open(){const g=await dev.gatt.connect(),s=await g.getPrimaryService(u("fff0")),n=await s.getCharacteristic(u("fff5"));cmd=await s.getCharacteristic(u("fff6"));
- link();n.addEventListener("characteristicvaluechanged",onData);await n.startNotifications();await wait(500);await send(ON)}
+ link();n.addEventListener("characteristicvaluechanged",onData);await n.startNotifications();await wait(500);await send(ON);setTimeout(()=>{if(run&&!info.done){info.done=1;probe(g).catch(()=>{})}},3000)}
 async function start(all){if(!navigator.bluetooth){say("這個瀏覽器不支援網頁藍牙。電腦請用 Chrome；iPhone 請用 Bluefy。",true);return}
  const id=$("id").value.replace(/[^0-9a-f]/gi,"");want=parseInt(id.length>=8?id.slice(1,4):id.slice(-3),16);
  if(id.length<3||isNaN(want)){say("編號格式不對，例如 C3F7。",true);return}
- const o={optionalServices:[u("fff0")]};
+ const o={optionalServices:[u("fff0"),u("180f"),u("180a")]};
  if(all)o.acceptAllDevices=true;else if(/iPhone|iPad/.test(navigator.userAgent))o.filters=[{namePrefix:"X"}];else o.filters=[{manufacturerData:[{companyIdentifier:0x9D78,dataPrefix:new Uint8Array([0x62,0,0,0,want&255,want>>8]),mask:new Uint8Array([255,255,0,0,255,255])}]}];
  try{say("正在尋找手錶…");dev=await navigator.bluetooth.requestDevice(o);log("裝置 "+(dev.name||"無名稱"));
-  fresh();recm=mode;["bh","wa","wx","hr","rm","sd","bt","fs","s12","b1","b2","ac"].forEach(i=>$(i).textContent="–");dev.addEventListener("gattserverdisconnected",drop);say("正在連線…");await open();run=true;$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=$("mB").disabled=true;$("stop").disabled=false;$("save").disabled=true;
+  fresh();seen={};info={};$("bx").hidden=true;recm=mode;["bh","wa","wx","hr","rm","sd","bt","fs","s12","b1","b2","ac"].forEach(i=>$(i).textContent="–");dev.addEventListener("gattserverdisconnected",drop);say("正在連線…");await open();run=true;$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=$("mB").disabled=true;$("stop").disabled=false;$("save").disabled=true;
   say("已連線，等待資料…");try{lock=await navigator.wakeLock.request("screen")}catch(_){}
   setTimeout(()=>{if(run&&!ppg.length)say(cnt?"有收到封包但解不出脈波，請複製下方紀錄給 Claude。":"連上了但沒收到資料。把手錶戴緊，再試一次。",true)},8000)}
  catch(e){run=false;try{dev&&dev.gatt.disconnect()}catch(_){}
@@ -162,7 +168,7 @@ async function stop(){run=false;try{await send(OFF);await wait(200)}catch(e){log
  try{lock&&lock.release()}catch(_){}$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=$("mB").disabled=false;$("stop").disabled=true;$("save").disabled=!ppg.length;const kept=ppg.length&&record();extra();say(kept?"已停止並記下一筆，可以匯出資料。":ppg.length?"已停止，可以匯出資料。":"已停止。")}
 async function save(){const h=hrv(bt.rr),hc=hrv(bt.rr.filter(q=>q.at>=(recm==="rest"?60:0))),day=new Date(t0),p=x=>String(x).padStart(2,"0"),n=`${day.getFullYear()}${p(day.getMonth()+1)}${p(day.getDate())}_${p(day.getHours())}${p(day.getMinutes())}`;
  const meta={start:day.toISOString(),device:$("id").value,sample_rate:FS,ppg_samples:ppg.length,lost_events:lost,beats:bt.rr.length,valid:h.n,skip_first_sec:recm==="rest"?60:0,usable_sec:hc.use,hr:hc.hr,rmssd:hc.rmssd,sdnn:hc.sdnn,sd1:hc.sd1,sd2:hc.sd2,...(recm==="breath"?{swing_natural_bpm:swing(8,60),swing_paced_bpm:swing(70,240),paced:"60-240 s, 5 s in / 5 s out"}:{})};
- if(recm==="work"){delete meta.rmssd;delete meta.sdnn;delete meta.hr;delete meta.valid;delete meta.usable_sec}meta.mode=recm;
+ if(recm==="work"){delete meta.rmssd;delete meta.sdnn;delete meta.hr;delete meta.valid;delete meta.usable_sec}meta.mode=recm;meta.device_info=info;meta.text_tags=seen;
  const F=[["history_"+n+".csv","time,hr,rmssd,sdnn,sd1,sd2,signal_pct,usable_sec\n"+hist().map(q=>[new Date(q.t).toISOString(),q.hr,q.rmssd,q.sdnn,q.sd1,q.sd2,q.q,q.sec].join()).join("\n")],["activity_"+n+".csv","minute,mean_abs_mg\n"+wk.act.map((v,i)=>i+1+","+v.toFixed(1)).join("\n")],["hr_"+n+".csv","sec,bpm\n"+wk.log.map(x=>x[0].toFixed(0)+","+(x[1]??"")).join("\n")],["meta_"+n+".json",JSON.stringify(meta,null,2)],["rr_"+n+".csv","sec,rr_ms,valid,after_gap,motion\n"+bt.rr.map((r,i)=>`${r.at.toFixed(3)},${r.ms.toFixed(1)},${+h.ok[i]},${+r.brk},${+r.mov}`).join("\n")],
  ["ppg_"+n+".csv","index,value\n"+ppg.map((v,i)=>i+","+v).join("\n")],["acc_"+n+".csv","index,x_g,y_g,z_g\n"+acc.map((a,i)=>i+","+a.map(v=>((v-32768)/8192).toFixed(4)).join()).join("\n")]].map(([a,b])=>new File([b],a,{type:a.endsWith("json")?"application/json":"text/csv"}));
  const Z=await zip(F,"ppgwatch_"+n+".zip");
