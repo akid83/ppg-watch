@@ -15,22 +15,30 @@ canvas{width:100%;height:180px;background:var(--card);border:1px solid var(--lin
 .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
 .g div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
 .g span{display:block;font-size:13px;color:var(--mute)}.g b{font-size:25px;font-variant-numeric:tabular-nums}
-.seg{display:flex;margin-bottom:14px}.seg button{flex:1;border-radius:0;min-height:46px}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;border-left:0}.seg [aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.seg{display:flex;margin-bottom:14px}.seg button{flex:1;border-radius:0;min-height:46px}.seg button:first-child{border-radius:8px 0 0 8px}.seg button+button{border-left:0}.seg button:last-child{border-radius:0 8px 8px 0}.seg button{padding:9px 4px}.seg [aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
 button{min-height:44px}#big{display:none;text-align:center;margin:4px 0 12px}#big b{font-size:112px;line-height:1;font-variant-numeric:tabular-nums}#big.low b{opacity:.4}#big p{margin:4px 0 0;color:var(--mute)}
-.work #big{display:block}.work .rest,body:not(.work) .wk{display:none}
+.work #big{display:block}.work .rest,.breath .ro,.work .ro,body:not(.work) .wk,body:not(.breath) .br{display:none!important}
+h2{font-size:16px;margin:22px 0 6px}canvas.sm{height:150px}#po{height:auto;aspect-ratio:1;max-width:380px}
+#pace{text-align:center;margin:0 0 14px}#ring{width:170px;height:170px;margin:6px auto 0;display:grid;place-items:center;position:relative}#ring i{position:absolute;inset:0;border-radius:50%;background:var(--acc);opacity:.22}#ring b{font-size:30px;position:relative}
+#hist{list-style:none;margin:0;padding:0;font-size:15px}#hist li{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0;font-variant-numeric:tabular-nums}#hist span{flex:1}#hist button{min-height:44px;border:0;background:none;color:var(--mute)}
 p.n{font-size:14px;color:var(--mute)}pre{white-space:pre-wrap;word-break:break-all;font-size:12px;max-height:220px;overflow:auto}
 </style></head><body><main>
 <h1>PPG 手錶讀取工具</h1>
-<div class="seg" role="group" aria-label="模式"><button id="mR" aria-pressed="true">靜坐 HRV</button><button id="mW" aria-pressed="false">運動心率</button></div>
+<div class="seg" role="group" aria-label="模式"><button id="mR" aria-pressed="true">靜坐 HRV</button><button id="mB" aria-pressed="false">呼吸練習</button><button id="mW" aria-pressed="false">運動心率</button></div>
 <div class="row"><label>手錶貼紙編號<input type="text" id="id" value="C3F7" autocapitalize="characters"></label>
 <button class="p" id="go">連接並開始</button><button id="any">列出全部裝置</button><button id="stop" disabled>停止</button><button id="save" disabled>匯出資料</button></div>
 <p id="st" role="status">戴好手錶，按「連接並開始」。</p>
 <div id="big"><b id="bh">–</b><p id="bq">心率 bpm</p></div>
+<div id="pace" class="br"><div id="ring"><i id="ball"></i><b id="pt">–</b></div><p id="ps" class="n">先自然呼吸 1 分鐘，再跟著圓圈吸 5 秒、吐 5 秒，共 3 分鐘。頭暈就停下來，正常呼吸。</p></div>
 <canvas id="cv" aria-label="即時脈波"></canvas>
-<div class="g"><div class="rest"><span>心率 bpm</span><b id="hr">–</b></div><div class="rest"><span>RMSSD ms</span><b id="rm">–</b></div><div class="rest"><span>SDNN ms</span><b id="sd">–</b></div>
-<div class="rest"><span>可用訊號</span><b id="bt">–</b></div><div class="wk"><span>平均心率</span><b id="wa">–</b></div><div class="wk"><span>最高心率</span><b id="wx">–</b></div><div><span>時間</span><b id="tm">0:00</b></div><div><span>實測取樣 Hz</span><b id="fs">–</b></div></div>
+<div class="g"><div class="rest"><span>心率 bpm</span><b id="hr">–</b></div><div class="ro"><span>RMSSD ms</span><b id="rm">–</b></div><div class="ro"><span>SDNN ms</span><b id="sd">–</b></div>
+<div class="ro"><span>SD1／SD2</span><b id="s12">–</b></div><div class="rest"><span>可用訊號</span><b id="bt">–</b></div><div class="br"><span>自然呼吸起伏 bpm</span><b id="b1">–</b></div><div class="br"><span>跟著呼吸起伏 bpm</span><b id="b2">–</b></div><div class="wk"><span>平均心率</span><b id="wa">–</b></div><div class="wk"><span>最高心率</span><b id="wx">–</b></div><div class="wk"><span>活動量 mg</span><b id="ac">–</b></div><div><span>時間</span><b id="tm">0:00</b></div><div><span>實測取樣 Hz</span><b id="fs">–</b></div></div>
+<div class="rest"><h2>每一下的心率</h2><canvas id="tc" class="sm" aria-label="最近 90 秒每一下的心率"></canvas><p class="n br">淺色底是吸氣。線跟著一起一伏，就是呼吸帶動的心跳變化。</p></div>
+<div class="wk"><h2>整場心率</h2><canvas id="tr" class="sm" aria-label="整場心率變化"></canvas></div>
+<div class="ro"><h2>龐加萊圖</h2><canvas id="po" aria-label="龐加萊圖：這一下的間隔對下一下的間隔"></canvas><p class="n">橫軸是這一下的間隔，直軸是下一下（毫秒）。寬度 SD1 是每下之間的快速變化，長度 SD2 是整體起伏。</p>
+<h2>每日紀錄</h2><p class="n" id="hs"></p><ul id="hist"></ul></div>
 <p class="n wk">錶戴緊，離手腕骨約一指寬。螢幕要保持亮著、停在這個頁面，鎖定或切到別的 App 會斷線。數字變淡代表訊號不穩。手腕晃動時心率可能差很多，不要拿來判斷運動安全；不舒服就停下來。</p>
-<p class="n rest">坐著不動量滿 5 分鐘再看數字。可用訊號低於 80% 時，HRV 先不要採信。手動的時段會自動剔除。僅供自我觀察，不是醫療診斷。資料只留在這個頁面，關掉前請先匯出。</p>
+<p class="n ro">量 6 分鐘，前 1 分鐘讓身體安定，不列入計算。可用訊號低於 80% 時，HRV 先不要採信。手動的時段會自動剔除。僅供自我觀察，不是醫療診斷。資料只留在這個頁面，關掉前請先匯出。</p>
 <details><summary>連線紀錄（有問題時複製給 Claude）</summary><button id="cp">複製紀錄</button><pre id="lg"></pre></details>
 </main><script>
 "use strict";
@@ -102,18 +110,20 @@ class Beats{constructor(){const q=(f,hp)=>{const w=2*Math.PI*f/FS,c=Math.cos(w),
 
 /* HRV：只比較真正相鄰、而且都有效的心拍 */
 function hrv(rr){const ok=rr.map((x,i)=>{const w=rr.slice(Math.max(0,i-5),i+6).map(y=>y.ms).sort((a,b)=>a-b),m=w[w.length>>1];return !x.mov&&x.ms>=300&&x.ms<=2000&&Math.abs(x.ms-m)<=.2*m});
- const v=rr.filter((_,i)=>ok[i]).map(x=>x.ms);if(!v.length)return{n:0,ok};const mean=v.reduce((a,b)=>a+b,0)/v.length;
- let s=0,k=0;for(let i=1;i<rr.length;i++)if(ok[i]&&ok[i-1]&&!rr[i].brk){s+=(rr[i].ms-rr[i-1].ms)**2;k++}
- return{n:v.length,ok,use:v.reduce((a,b)=>a+b,0)/1000,hr:60000/mean,sdnn:Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/v.length),rmssd:k?Math.sqrt(s/k):NaN}}
+ const v=rr.filter((_,i)=>ok[i]).map(x=>x.ms);if(!v.length)return{n:0,ok,pt:[],use:0};const mean=v.reduce((a,b)=>a+b,0)/v.length;
+ let s=0,k=0;const pt=[];for(let i=1;i<rr.length;i++)if(ok[i]&&ok[i-1]&&!rr[i].brk){s+=(rr[i].ms-rr[i-1].ms)**2;k++;pt.push([rr[i-1].ms,rr[i].ms])}
+ const sd=a=>{const m=a.reduce((x,y)=>x+y,0)/a.length;return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/a.length/2)};
+ return{n:v.length,ok,pt,sd1:pt.length?sd(pt.map(p=>p[1]-p[0])):NaN,sd2:pt.length?sd(pt.map(p=>p[1]+p[0])):NaN,use:v.reduce((a,b)=>a+b,0)/1000,hr:60000/mean,sdnn:Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/v.length),rmssd:k?Math.sqrt(s/k):NaN}}
 
 /* 運動心率：最近 10 秒的主要頻率，扣掉手臂擺動的頻率，並參考前一個心率 */
 const DS=25,BP=Array.from({length:156},(_,i)=>45+i);
 function spec(a){const n=a.length,m=a.reduce((x,y)=>x+y,0)/n,w=a.map((v,i)=>(v-m)*(.5-.5*Math.cos(2*Math.PI*i/(n-1))));
  const P=f=>{const k=2*Math.cos(2*Math.PI*f/DS);let p=0,q=0;for(const v of w){const t=v+k*p-q;q=p;p=t}return p*p+q*q-k*p*q};
  /* 壓低慢速晃動，免得誤認成 50–60 的心率 */const o=BP.map(b=>P(b/60)*(b/100)**2),M=Math.max(...o)||1;return o.map(v=>v/M)}
-class Work{constructor(){this.p=[];this.a=[];this.i=0;this.s=0;this.hr=0;this.miss=0;this.log=[]}
+class Work{constructor(){this.p=[];this.a=[];this.i=0;this.s=0;this.hr=0;this.miss=0;this.log=[];this.act=[];this.lp=1;this.as=0;this.an=0}
  ppg(y,t){this.s+=y;if(++this.i%10===0){this.p.push(this.s/10);this.s=0;if(this.p.length>250)this.p.shift();if(this.i%250===0&&this.p.length===250)this.step(t)}}
- acc(g){this.k=(this.k||0)+1;this.t=(this.t||0)+Math.hypot(...g);if(this.k===2){this.a.push(this.t/2);this.k=this.t=0;if(this.a.length>250)this.a.shift()}}
+ acc(g){const mg=Math.hypot(...g);this.lp+=.02*(mg-this.lp);this.as+=Math.abs(mg-this.lp);if(++this.an===3000){this.act.push(this.as/3);this.as=this.an=0}
+  this.k=(this.k||0)+1;this.t=(this.t||0)+Math.hypot(...g);if(this.k===2){this.a.push(this.t/2);this.k=this.t=0;if(this.a.length>250)this.a.shift()}}
  step(t){/* 先壓平突波，避免一次甩手蓋過整段 */const md=this.p.map(Math.abs).sort((x,y)=>x-y)[125]*3||1,S=spec(this.p.map(v=>Math.max(-md,Math.min(md,v))));
   let A=null;if(this.a.length===250){const m=this.a.reduce((x,y)=>x+y,0)/250;if(Math.sqrt(this.a.reduce((x,y)=>x+(y-m)**2,0)/250)>.05)A=spec(this.a)}
   const sc=S.map((v,i)=>{let x=v;if(A)x-=.7*A[i];if(this.hr)x*=.25+.75*Math.exp(-(((BP[i]-this.hr)/18)**2));return x});
@@ -123,8 +133,8 @@ class Work{constructor(){this.p=[];this.a=[];this.i=0;this.s=0;this.hr=0;this.mi
   const good=clear&&(this.hr>0||this.c.n>=3);
   if(good){this.hr=this.hr?this.hr+.6*(BP[b]-this.hr):BP[b];this.miss=0}else if(++this.miss>20)this.hr=0;
   this.good=good;this.log.push([t,good?Math.round(this.hr):null])}}
-let mode="rest",wk;
-function setMode(m){if(run)return;mode=m;document.body.classList.toggle("work",m==="work");$("mR").setAttribute("aria-pressed",m==="rest");$("mW").setAttribute("aria-pressed",m==="work")}
+let mode="rest",recm="rest",wk;
+function setMode(m){if(run)return;mode=m;document.body.classList.toggle("work",m==="work");document.body.classList.toggle("breath",m==="breath");for(const [i,v] of[["mR","rest"],["mB","breath"],["mW","work"]])$(i).setAttribute("aria-pressed",m===v);extra()}
 let dev,cmd,run=false,fr,st,bt,ppg,acc,ax,wave,t0,tEnd,cnt,want,lost,lock;
 function fresh(){ppg=[];acc=[];ax=[0,0,0];wave=[];bt=new Beats();wk=new Work();t0=0;tEnd=0;cnt=0;lost=0}
 function link(){fr=new Frames();let tags=0;st=new Stream((c,v)=>{if(c<3){ax[c]=v;if(c===2){acc.push(ax.slice());bt.motion(ax);wk.acc(ax.map(v=>(v-32768)/8192))}}
@@ -142,18 +152,18 @@ async function start(all){if(!navigator.bluetooth){say("這個瀏覽器不支援
  const o={optionalServices:[u("fff0")]};
  if(all)o.acceptAllDevices=true;else if(/iPhone|iPad/.test(navigator.userAgent))o.filters=[{namePrefix:"X"}];else o.filters=[{manufacturerData:[{companyIdentifier:0x9D78,dataPrefix:new Uint8Array([0x62,0,0,0,want&255,want>>8]),mask:new Uint8Array([255,255,0,0,255,255])}]}];
  try{say("正在尋找手錶…");dev=await navigator.bluetooth.requestDevice(o);log("裝置 "+(dev.name||"無名稱"));
-  fresh();["bh","wa","wx","hr","rm","sd","bt","fs"].forEach(i=>$(i).textContent="–");dev.addEventListener("gattserverdisconnected",drop);say("正在連線…");await open();run=true;$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=true;$("stop").disabled=false;$("save").disabled=true;
+  fresh();recm=mode;["bh","wa","wx","hr","rm","sd","bt","fs","s12","b1","b2","ac"].forEach(i=>$(i).textContent="–");dev.addEventListener("gattserverdisconnected",drop);say("正在連線…");await open();run=true;$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=$("mB").disabled=true;$("stop").disabled=false;$("save").disabled=true;
   say("已連線，等待資料…");try{lock=await navigator.wakeLock.request("screen")}catch(_){}
   setTimeout(()=>{if(run&&!ppg.length)say(cnt?"有收到封包但解不出脈波，請複製下方紀錄給 Claude。":"連上了但沒收到資料。把手錶戴緊，再試一次。",true)},8000)}
  catch(e){run=false;try{dev&&dev.gatt.disconnect()}catch(_){}
   say(e.name==="NotFoundError"?"沒有選到手錶。清單是空的話，先關掉其他正在連這支錶的 App，或改按「列出全部裝置」。":"連線失敗："+e.message,true)}}
 async function drop(){if(!run)return;bt.gap();for(let i=1;i<=10&&run;i++){say(`斷線，重新連接中（第 ${i} 次）…`,true);await wait(2000);try{await open();if(!run)return stop();say("已重新連線。");return}catch(e){log(e.message)}}if(run)stop()}
 async function stop(){run=false;try{await send(OFF);await wait(200)}catch(e){log("停止指令沒送到："+e.message)}try{dev.gatt.disconnect()}catch(_){}
- try{lock&&lock.release()}catch(_){}$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=false;$("stop").disabled=true;$("save").disabled=!ppg.length;say(ppg.length?"已停止，可以匯出資料。":"已停止。")}
-async function save(){const h=hrv(bt.rr),day=new Date(t0),p=x=>String(x).padStart(2,"0"),n=`${day.getFullYear()}${p(day.getMonth()+1)}${p(day.getDate())}_${p(day.getHours())}${p(day.getMinutes())}`;
- const meta={start:day.toISOString(),device:$("id").value,sample_rate:FS,ppg_samples:ppg.length,lost_events:lost,beats:bt.rr.length,valid:h.n,usable_sec:h.use,hr:h.hr,rmssd:h.rmssd,sdnn:h.sdnn};
- if(mode==="work"){delete meta.rmssd;delete meta.sdnn;delete meta.hr;delete meta.valid;delete meta.usable_sec}meta.mode=mode;
- const F=[["hr_"+n+".csv","sec,bpm\n"+wk.log.map(x=>x[0].toFixed(0)+","+(x[1]??"")).join("\n")],["meta_"+n+".json",JSON.stringify(meta,null,2)],["rr_"+n+".csv","sec,rr_ms,valid,after_gap,motion\n"+bt.rr.map((r,i)=>`${r.at.toFixed(3)},${r.ms.toFixed(1)},${+h.ok[i]},${+r.brk},${+r.mov}`).join("\n")],
+ try{lock&&lock.release()}catch(_){}$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=$("mB").disabled=false;$("stop").disabled=true;$("save").disabled=!ppg.length;const kept=ppg.length&&record();extra();say(kept?"已停止並記下一筆，可以匯出資料。":ppg.length?"已停止，可以匯出資料。":"已停止。")}
+async function save(){const h=hrv(bt.rr),hc=hrv(bt.rr.filter(q=>q.at>=(recm==="rest"?60:0))),day=new Date(t0),p=x=>String(x).padStart(2,"0"),n=`${day.getFullYear()}${p(day.getMonth()+1)}${p(day.getDate())}_${p(day.getHours())}${p(day.getMinutes())}`;
+ const meta={start:day.toISOString(),device:$("id").value,sample_rate:FS,ppg_samples:ppg.length,lost_events:lost,beats:bt.rr.length,valid:h.n,skip_first_sec:recm==="rest"?60:0,usable_sec:hc.use,hr:hc.hr,rmssd:hc.rmssd,sdnn:hc.sdnn,sd1:hc.sd1,sd2:hc.sd2,...(recm==="breath"?{swing_natural_bpm:swing(8,60),swing_paced_bpm:swing(70,240),paced:"60-240 s, 5 s in / 5 s out"}:{})};
+ if(recm==="work"){delete meta.rmssd;delete meta.sdnn;delete meta.hr;delete meta.valid;delete meta.usable_sec}meta.mode=recm;
+ const F=[["history_"+n+".csv","time,hr,rmssd,sdnn,sd1,sd2,signal_pct,usable_sec\n"+hist().map(q=>[new Date(q.t).toISOString(),q.hr,q.rmssd,q.sdnn,q.sd1,q.sd2,q.q,q.sec].join()).join("\n")],["activity_"+n+".csv","minute,mean_abs_mg\n"+wk.act.map((v,i)=>i+1+","+v.toFixed(1)).join("\n")],["hr_"+n+".csv","sec,bpm\n"+wk.log.map(x=>x[0].toFixed(0)+","+(x[1]??"")).join("\n")],["meta_"+n+".json",JSON.stringify(meta,null,2)],["rr_"+n+".csv","sec,rr_ms,valid,after_gap,motion\n"+bt.rr.map((r,i)=>`${r.at.toFixed(3)},${r.ms.toFixed(1)},${+h.ok[i]},${+r.brk},${+r.mov}`).join("\n")],
  ["ppg_"+n+".csv","index,value\n"+ppg.map((v,i)=>i+","+v).join("\n")],["acc_"+n+".csv","index,x_g,y_g,z_g\n"+acc.map((a,i)=>i+","+a.map(v=>((v-32768)/8192).toFixed(4)).join()).join("\n")]].map(([a,b])=>new File([b],a,{type:a.endsWith("json")?"application/json":"text/csv"}));
  const Z=await zip(F,"ppgwatch_"+n+".zip");
  if(/iPhone|iPad/.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[Z]})){try{await navigator.share({files:[Z]});return}catch(e){if(e.name==="AbortError")return;log("分享失敗："+e.message)}}
@@ -171,10 +181,48 @@ function draw(){const c=$("cv"),r=devicePixelRatio||1,W=c.clientWidth*r,H=c.clie
   wave.forEach((v,i)=>x.lineTo(i/1250*W,H*(.9-.8*Math.min(1.1,Math.max(-.1,(v-lo)/k)))));x.stroke()}}
 function show(){draw();if(!bt||!t0)return;const s=(tEnd-t0)/1000|0;$("tm").textContent=`${s/60|0}:${String(s%60).padStart(2,"0")}`;if(s>2)$("fs").textContent=(ppg.length/((tEnd-t0)/1000)).toFixed(0);
  if(mode==="work"){const g=wk.log.filter(x=>x[1]).map(x=>x[1]);$("bh").textContent=wk.hr?Math.round(wk.hr):"–";$("big").className=wk.good?"":"low";$("bq").textContent=!wk.log.length?"心率 bpm，約 10 秒後出現":wk.good?"心率 bpm":"心率 bpm，訊號不穩";
-  if(g.length){$("wa").textContent=Math.round(g.reduce((a,b)=>a+b,0)/g.length);$("wx").textContent=Math.max(...g)}
+  if(g.length){$("wa").textContent=Math.round(g.reduce((a,b)=>a+b,0)/g.length);$("wx").textContent=g.reduce((a,b)=>Math.max(a,b),0)}
+  const ac=wk.act.length?wk.act[wk.act.length-1]:wk.an>250?wk.as/wk.an*1000:null;if(ac!==null)$("ac").textContent=ac.toFixed(0);
   if(run&&$("st").textContent.startsWith("已連線"))say("錄製中，運動愉快。");return}
- const h=hrv(bt.rr);if(s>12)$("bt").textContent=Math.min(100,Math.round(100*(h.use||0)/(ppg.length/FS-6)))+"%";if(h.n>=5)$("hr").textContent=h.hr.toFixed(0);if(h.n>=20){$("rm").textContent=h.rmssd.toFixed(0);$("sd").textContent=h.sdnn.toFixed(0)}
- if(run&&ppg.length>250&&$("st").textContent.startsWith("已連線"))say("錄製中，坐著不要動。")}
-$("mR").onclick=()=>setMode("rest");$("mW").onclick=()=>setMode("work");$("go").onclick=()=>start(false);$("any").onclick=()=>start(true);$("stop").onclick=stop;$("save").onclick=save;$("cp").onclick=()=>navigator.clipboard.writeText($("lg").textContent);
+ const cut=mode==="rest"?60:0,h=hrv(bt.rr.filter(x=>x.at>=cut)),live=cut?hrv(bt.rr.slice(-20)):h,dur=ppg.length/FS-Math.max(cut,6);
+ if(live.n>=5)$("hr").textContent=live.hr.toFixed(0);
+ if(dur>6)$("bt").textContent=Math.min(100,Math.round(100*h.use/dur))+"%";
+ if(mode==="rest"&&h.n>=20){$("rm").textContent=h.rmssd.toFixed(0);$("sd").textContent=h.sdnn.toFixed(0);$("s12").textContent=h.sd1.toFixed(0)+"／"+h.sd2.toFixed(0)}
+ if(mode==="breath"){const a=swing(8,60),b=swing(70,240);if(a)$("b1").textContent=a.toFixed(0);if(b)$("b2").textContent=b.toFixed(0)}
+ if(run&&mode==="rest"&&ppg.length>250){const m=s<60?"安定中，前 1 分鐘不列入計算。":s<360?"錄製中，坐著不要動。":"量滿 6 分鐘了，可以按停止。";if($("st").textContent!==m&&!$("st").className)say(m)}
+ if(run&&mode==="breath"&&ppg.length>250){const m=s<60?"先自然呼吸。":s<240?"跟著圓圈吸氣、吐氣。":"做完了，可以按停止。";if($("st").textContent!==m&&!$("st").className)say(m)}}
+/* 每 10 秒內最快和最慢心率的差，取中位數；兩段用同一算法才能比 */
+function swing(a,b){const ok=hrv(bt.rr).ok,o=[];for(let t=a;t+10<=Math.min(b,ppg.length/FS);t+=10){const v=bt.rr.filter((x,i)=>ok[i]&&x.at>=t&&x.at<t+10).map(x=>60000/x.ms);if(v.length>=6)o.push(Math.max(...v)-Math.min(...v))}
+ return o.length?o.sort((x,y)=>x-y)[o.length>>1]:0}
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n);
+function ctx(id){const c=$(id),q=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W)return null;if(c.width!==Math.round(W*q)||c.height!==Math.round(H*q)){c.width=Math.round(W*q);c.height=Math.round(H*q)}const x=c.getContext("2d");x.setTransform(q,0,0,q,0,0);x.clearRect(0,0,W,H);x.font="12px -apple-system,sans-serif";x.fillStyle=css("--mute");return{x,W,H}}
+function line(id,P,t0,t1,gap,shade){const c=ctx(id);if(!c)return;const{x,W,H}=c;if(P.length<3){x.fillText("資料累積中",12,24);return}
+ let lo=Infinity,hi=-Infinity;for(const p of P){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])}lo=Math.floor((lo-2)/5)*5;hi=Math.ceil((hi+2)/5)*5;
+ const X=t=>34+(t-t0)/(t1-t0)*(W-44),Y=v=>H-12-(v-lo)/(hi-lo)*(H-26);
+ if(shade)for(let t=Math.max(60,Math.floor(t0/10)*10);t<Math.min(t1,240);t+=10){const a=Math.max(X(t),34),b=X(Math.min(t+5,t1));if(b>a){x.globalAlpha=.16;x.fillStyle=css("--acc");x.fillRect(a,6,b-a,H-18);x.globalAlpha=1}}
+ x.fillStyle=css("--mute");x.strokeStyle=css("--line");x.lineWidth=1;for(const v of[lo,(lo+hi)/2,hi]){x.beginPath();x.moveTo(34,Y(v));x.lineTo(W-10,Y(v));x.stroke();x.fillText(Math.round(v),6,Y(v)+4)}
+ x.strokeStyle=css("--acc");x.lineWidth=2;x.beginPath();let p0=null;for(const p of P){if(!p0||p[0]-p0>gap)x.moveTo(X(p[0]),Y(p[1]));else x.lineTo(X(p[0]),Y(p[1]));p0=p[0]}x.stroke()}
+function poin(){const c=ctx("po");if(!c)return;const{x,W}=c,h=hrv(bt?bt.rr.filter(q=>q.at>=60):[]);if(h.pt.length<20){x.fillText("第 1 分鐘之後開始畫",12,24);return}
+ let a=Infinity,b=-Infinity;for(const p of h.pt){a=Math.min(a,p[0],p[1]);b=Math.max(b,p[0],p[1])}a=Math.floor(a/100)*100;b=Math.ceil(b/100)*100;const S=(W-54)/(b-a),X=v=>42+(v-a)*S,Y=v=>W-24-(v-a)*S-6;
+ x.strokeStyle=css("--line");for(let v=a;v<=b;v+=100){x.beginPath();x.moveTo(X(v),Y(a));x.lineTo(X(v),Y(b));x.moveTo(X(a),Y(v));x.lineTo(X(b),Y(v));x.stroke();if(v<b||b-a<400){x.fillText(v,Math.min(X(v)-10,W-30),W-8);x.fillText(v,6,Y(v)+4)}}
+ x.setLineDash([4,4]);x.strokeStyle=css("--mute");x.beginPath();x.moveTo(X(a),Y(a));x.lineTo(X(b),Y(b));x.stroke();x.setLineDash([]);
+ x.fillStyle=css("--acc");x.globalAlpha=.55;for(const p of h.pt){x.beginPath();x.arc(X(p[0]),Y(p[1]),2.6,0,7);x.fill()}x.globalAlpha=1;
+ const n=h.pt.length,mx=h.pt.reduce((q,p)=>q+p[0],0)/n,my=h.pt.reduce((q,p)=>q+p[1],0)/n;x.strokeStyle=css("--warn");x.lineWidth=2;x.beginPath();x.ellipse(X(mx),Y(my),2*h.sd2*S,2*h.sd1*S,-Math.PI/4,0,7);x.stroke()}
+function extra(){if(mode==="work"){line("tr",wk?wk.log.filter(q=>q[1]):[],0,Math.max(60,wk&&wk.log.length?wk.log[wk.log.length-1][0]:60),15);return}
+ const T=bt?ppg.length/FS:0,ok=bt?hrv(bt.rr).ok:[];line("tc",bt?bt.rr.filter((q,i)=>ok[i]&&q.at>T-90).map(q=>[q.at,60000/q.ms]):[],Math.max(0,T-90),Math.max(90,T),3,mode==="breath");if(mode==="rest")poin()}
+function pace(){if(mode==="breath"){let z=.55,w="準備";if(run&&t0){const t=(Date.now()-t0)/1000;if(t<60)w="自然呼吸";else if(t<240){const p=(t-60)%10,up=p<5;z=up?.45+.55*(.5-.5*Math.cos(Math.PI*p/5)):1-.55*(.5-.5*Math.cos(Math.PI*(p-5)/5));w=(up?"吸 ":"吐 ")+(5-Math.floor(p%5))}else w="完成"}
+ $("ball").style.transform=`scale(${z})`;if($("pt").textContent!==w)$("pt").textContent=w}requestAnimationFrame(pace)}
+/* 每日紀錄只存在這台裝置的瀏覽器 */
+const KEY="ppgwatch-history-v1";let mem=[];
+function hist(){try{return JSON.parse(localStorage.getItem(KEY))||mem}catch(_){return mem}}
+function keep(a){mem=a;try{localStorage.setItem(KEY,JSON.stringify(a))}catch(_){log("這個瀏覽器不能保存紀錄")}list()}
+function record(){const dur=ppg.length/FS-60,h=hrv(bt.rr.filter(q=>q.at>=60));if(mode!=="rest"||h.use<120)return false;
+ keep([...hist(),{t:t0,hr:Math.round(h.hr),rmssd:+h.rmssd.toFixed(1),sdnn:+h.sdnn.toFixed(1),sd1:+h.sd1.toFixed(1),sd2:+h.sd2.toFixed(1),q:Math.min(100,Math.round(100*h.use/dur)),sec:Math.round(h.use)}]);return true}
+function list(){const a=hist(),g=a.filter(q=>q.q>=80),u=$("hist");u.textContent="";
+ const days=new Set(g.map(q=>new Date(q.t).toDateString())).size;let m="量完按停止會自動記一筆，只存在這台裝置；清除瀏覽器資料會不見，記得匯出。";
+ if(days>=7){const v=g.slice(-30).map(q=>q.rmssd),mu=v.reduce((x,y)=>x+y,0)/v.length,sd=Math.sqrt(v.reduce((x,y)=>x+(y-mu)**2,0)/v.length);m=`你平常的 RMSSD 大約 ${Math.round(mu-sd)}–${Math.round(mu+sd)}。`+m}else m=`可用訊號 80% 以上的有 ${days} 天，滿 7 天會算出你的平常範圍。`+m;
+ $("hs").textContent=m;a.slice(-14).reverse().forEach(q=>{const l=document.createElement("li"),d=new Date(q.t),z=document.createElement("span"),b=document.createElement("button");z.textContent=`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}　RMSSD ${Math.round(q.rmssd)}　心率 ${q.hr}　訊號 ${q.q}%`;
+  b.textContent="刪除";b.setAttribute("aria-label","刪除 "+z.textContent);b.onclick=()=>{if(b.dataset.s)keep(hist().filter(w=>w.t!==q.t));else{b.dataset.s=1;b.textContent="確定？"}};l.append(z,b);u.append(l)})}
+$("mR").onclick=()=>setMode("rest");$("mW").onclick=()=>setMode("work");$("mB").onclick=()=>setMode("breath");setInterval(()=>{if(run)extra()},1000);list();extra();requestAnimationFrame(pace);addEventListener("resize",extra);$("go").onclick=()=>start(false);$("any").onclick=()=>start(true);$("stop").onclick=stop;$("save").onclick=save;$("cp").onclick=()=>navigator.clipboard.writeText($("lg").textContent);
 setInterval(show,250);
 </script></body></html>
