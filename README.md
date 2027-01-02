@@ -8,3 +8,10 @@
 - 網頁在 `gh-pages` 分支的 `index.html`，推上去就會自動更新。
 
 僅供自我觀察，不是醫療器材。
+
+## 整晚接收（Linux 小主機）
+
+`angle/` 是用小主機的藍牙整晚收資料的程式。資料只存在那台電腦的 `~/ppg-data`，不會上傳。
+
+- 安裝：`bash angle/install.sh`（需要 bluez）
+- `ppg find` 測訊號｜`ppg start` 開始（最長 10 小時）｜`ppg status` 看狀況｜`ppg stop` 停止並看結果

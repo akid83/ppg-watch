@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# ppg find｜start [時數]｜status｜stop｜report｜log
+set -euo pipefail
+D="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"; P="$D/.venv/bin/python"; U=ppg-night
+case "${1:-status}" in
+  start)
+    systemctl --user is-active -q $U && { echo "已經在錄了。"; "$P" "$D/ppg_night.py" status; exit 0; }
+    systemctl --user reset-failed $U 2>/dev/null || true
+    systemd-run --user -q --unit=$U -p TimeoutStopSec=90 -p Nice=5 "$P" "$D/ppg_night.py" record "${2:-10}"
+    echo "開始了，連線中…"; sleep 40; "$P" "$D/ppg_night.py" status
+    echo "可以關掉這個畫面去睡。早上打：ppg stop" ;;
+  stop) if systemctl --user is-active -q $U; then systemctl --user stop $U; sleep 1; else echo "沒有在錄，顯示最近一次："; fi; "$P" "$D/ppg_night.py" report ;;
+  log) journalctl --user -u $U -n 40 --no-pager ;;
+  *) "$P" "$D/ppg_night.py" "$@" ;;
+esac
