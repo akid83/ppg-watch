@@ -145,10 +145,11 @@ function onData(e){const w=e.target.value,d=new Uint8Array(w.buffer,w.byteOffset
 const send=b=>{const a=new Uint8Array(b);return cmd.writeValueWithResponse?cmd.writeValueWithResponse(a):cmd.writeValue(a)};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 /* 手錶自己夾帶的文字訊息，例如 BAT=3.994 001 000334E6（第一個數字是電池電壓） */
-let seen={},batt=null;
+let seen={},batt=null,tagLog=0;
 const LI=[[3.3,0],[3.68,10],[3.74,20],[3.77,30],[3.79,40],[3.82,50],[3.87,60],[3.92,70],[3.98,80],[4.06,90],[4.18,100]];
 function pct(v){if(v<=LI[0][0])return 0;for(let i=1;i<LI.length;i++)if(v<=LI[i][0]){const [a,p]=LI[i-1],[b,q]=LI[i];return p+(v-a)/(b-a)*(q-p)}return 100}
 function tag(s){if(!/^[\x20-\x7e]{1,60}$/.test(s))return;const k=s.split("=")[0];if(!seen[k]){if(Object.keys(seen).length>=40)return;log("標籤 "+s);seen[k]={first:s,count:0}}
+ if(seen[k].count&&seen[k].last!==s&&/^(RT|ST|STEP|CT|MHR|STR)$/.test(k)&&tagLog<400){tagLog++;log("更新 "+s)}
  seen[k].last=s;seen[k].count++;if(k!=="BAT")return;const v=parseFloat(s.slice(4));if(!(v>2.5&&v<4.6))return;batt=v;const p=Math.round(pct(v)/10)*10;$("bl").textContent=`約 ${p}%`;$("bs").textContent=`手錶電量（${v.toFixed(2)} V${p<=20?"，請充電":""}）`;$("bx").hidden=false}
 async function open(){const g=await dev.gatt.connect(),s=await g.getPrimaryService(u("fff0")),n=await s.getCharacteristic(u("fff5"));cmd=await s.getCharacteristic(u("fff6"));
  link();n.addEventListener("characteristicvaluechanged",onData);await n.startNotifications();await wait(500);await send(ON)}
@@ -158,7 +159,7 @@ async function start(all){if(!navigator.bluetooth){say("這個瀏覽器不支援
  const o={optionalServices:[u("fff0")]};
  if(all)o.acceptAllDevices=true;else if(/iPhone|iPad/.test(navigator.userAgent))o.filters=[{namePrefix:"X"}];else o.filters=[{manufacturerData:[{companyIdentifier:0x9D78,dataPrefix:new Uint8Array([0x62,0,0,0,want&255,want>>8]),mask:new Uint8Array([255,255,0,0,255,255])}]}];
  try{say("正在尋找手錶…");dev=await navigator.bluetooth.requestDevice(o);log("裝置 "+(dev.name||"無名稱"));
-  fresh();seen={};batt=null;$("bx").hidden=true;recm=mode;["bh","wa","wx","hr","rm","sd","bt","fs","s12","b1","b2","ac"].forEach(i=>$(i).textContent="–");dev.addEventListener("gattserverdisconnected",drop);say("正在連線…");await open();run=true;$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=$("mB").disabled=true;$("stop").disabled=false;$("save").disabled=true;
+  fresh();seen={};batt=null;tagLog=0;$("bx").hidden=true;recm=mode;["bh","wa","wx","hr","rm","sd","bt","fs","s12","b1","b2","ac"].forEach(i=>$(i).textContent="–");dev.addEventListener("gattserverdisconnected",drop);say("正在連線…");await open();run=true;$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=$("mB").disabled=true;$("stop").disabled=false;$("save").disabled=true;
   say("已連線，等待資料…");try{lock=await navigator.wakeLock.request("screen")}catch(_){}
   setTimeout(()=>{if(run&&!ppg.length)say(cnt?"有收到封包但解不出脈波，請複製下方紀錄給 Claude。":"連上了但沒收到資料。把手錶戴緊，再試一次。",true)},8000)}
  catch(e){run=false;try{dev&&dev.gatt.disconnect()}catch(_){}
@@ -168,7 +169,7 @@ async function stop(){run=false;try{await send(OFF);await wait(200)}catch(e){log
  try{lock&&lock.release()}catch(_){}$("go").disabled=$("any").disabled=$("mR").disabled=$("mW").disabled=$("mB").disabled=false;$("stop").disabled=true;$("save").disabled=!ppg.length;const kept=ppg.length&&record();extra();say(kept?"已停止並記下一筆，可以匯出資料。":ppg.length?"已停止，可以匯出資料。":"已停止。")}
 async function save(){const h=hrv(bt.rr),hc=hrv(bt.rr.filter(q=>q.at>=(recm==="rest"?60:0))),day=new Date(t0),p=x=>String(x).padStart(2,"0"),n=`${day.getFullYear()}${p(day.getMonth()+1)}${p(day.getDate())}_${p(day.getHours())}${p(day.getMinutes())}`;
  const meta={start:day.toISOString(),device:$("id").value,sample_rate:FS,ppg_samples:ppg.length,lost_events:lost,beats:bt.rr.length,valid:h.n,skip_first_sec:recm==="rest"?60:0,usable_sec:hc.use,hr:hc.hr,rmssd:hc.rmssd,sdnn:hc.sdnn,sd1:hc.sd1,sd2:hc.sd2,...(recm==="breath"?{swing_natural_bpm:swing(8,60),swing_paced_bpm:swing(70,240),paced:"60-240 s, 5 s in / 5 s out"}:{})};
- if(recm==="work"){delete meta.rmssd;delete meta.sdnn;delete meta.hr;delete meta.valid;delete meta.usable_sec}meta.mode=recm;meta.battery_volt=batt;meta.text_tags=seen;
+ if(recm==="work"){delete meta.rmssd;delete meta.sdnn;delete meta.hr;delete meta.valid;delete meta.usable_sec}meta.mode=recm;meta.battery_volt=batt;meta.text_tags=seen;meta.log=$("lg").textContent.split("\n").slice(-500);
  const F=[["history_"+n+".csv","time,hr,rmssd,sdnn,sd1,sd2,signal_pct,usable_sec\n"+hist().map(q=>[new Date(q.t).toISOString(),q.hr,q.rmssd,q.sdnn,q.sd1,q.sd2,q.q,q.sec].join()).join("\n")],["activity_"+n+".csv","minute,mean_abs_mg\n"+wk.act.map((v,i)=>i+1+","+v.toFixed(1)).join("\n")],["hr_"+n+".csv","sec,bpm\n"+wk.log.map(x=>x[0].toFixed(0)+","+(x[1]??"")).join("\n")],["meta_"+n+".json",JSON.stringify(meta,null,2)],["rr_"+n+".csv","sec,rr_ms,valid,after_gap,motion\n"+bt.rr.map((r,i)=>`${r.at.toFixed(3)},${r.ms.toFixed(1)},${+h.ok[i]},${+r.brk},${+r.mov}`).join("\n")],
  ["ppg_"+n+".csv","index,value\n"+ppg.map((v,i)=>i+","+v).join("\n")],["acc_"+n+".csv","index,x_g,y_g,z_g\n"+acc.map((a,i)=>i+","+a.map(v=>((v-32768)/8192).toFixed(4)).join()).join("\n")]].map(([a,b])=>new File([b],a,{type:a.endsWith("json")?"application/json":"text/csv"}));
  const Z=await zip(F,"ppgwatch_"+n+".zip");
